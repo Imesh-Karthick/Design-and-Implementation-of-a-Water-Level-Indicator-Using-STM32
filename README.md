@@ -115,145 +115,264 @@ The water-level information is displayed on the **Wokwi Serial Monitor** using U
 
 ## Program
 
-
 // Smart Irrigation System using STM32 Nucleo-L031K6
+
 // Soil moisture sensor: Potentiometer connected to PA0
+
 // Water pump indicator: Built-in LED connected to PB3
+
 // Serial output: USART2 at 115200 baud
 
+
 #include <stdio.h>
+
 #include <stdint.h>
+
 #include <stm32l0xx_hal.h>
 
+
+
 /* Built-in LED representing the water pump */
+
 #define PUMP_LED_PORT              GPIOB
+
 #define PUMP_LED_PIN               GPIO_PIN_3
+
 #define PUMP_LED_CLK_ENABLE()      __HAL_RCC_GPIOB_CLK_ENABLE()
 
+
+
 /* Soil-moisture sensor analog input */
+
 #define SOIL_SENSOR_PORT           GPIOA
+
 #define SOIL_SENSOR_PIN            GPIO_PIN_0
+
 #define SOIL_SENSOR_CHANNEL        ADC_CHANNEL_0
 
+
+
 /* USART2 virtual COM port pins */
+
 #define VCP_TX_PIN                 GPIO_PIN_2
+
 #define VCP_RX_PIN                 GPIO_PIN_15
 
+
+
 /*
+
  * Higher ADC value = dry soil
+ 
  * Lower ADC value  = wet soil
+ 
  *
+ 
  * Separate thresholds provide hysteresis and prevent
+ 
  * repeated ON/OFF switching near one threshold.
+ 
  */
-#define PUMP_ON_THRESHOLD          2800
+#
+define PUMP_ON_THRESHOLD          2800
+
 #define PUMP_OFF_THRESHOLD         2200
 
+
+
 UART_HandleTypeDef huart2;
+
 ADC_HandleTypeDef hadc1;
 
+
+
 void SystemClock_Config(void);
+
 static void MX_GPIO_Init(void);
+
 static void MX_ADC1_Init(void);
+
 static void MX_USART2_UART_Init(void);
+
 static uint32_t Read_Soil_Moisture(void);
+
 void Error_Handler(void);
 
+
+
 int main(void)
+
 {
+
   uint32_t soilValue;
+  
   uint32_t moisturePercentage;
+  
   uint8_t pumpStatus = 0;
 
+
+
   HAL_Init();
+  
   SystemClock_Config();
 
+
+
   MX_GPIO_Init();
+  
   MX_ADC1_Init();
+  
   MX_USART2_UART_Init();
 
+
+
   printf("\r\n====================================\r\n");
+  
   printf("STM32 Smart Irrigation System\r\n");
+  
   printf("====================================\r\n");
+  
   printf("PA0 : Soil-moisture sensor\r\n");
+  
   printf("PB3 : Pump indicator LED\r\n\r\n");
 
+
+
   /*
+  
    * Calibrate the ADC before taking readings.
    */
+  
   if (HAL_ADCEx_Calibration_Start(&hadc1, ADC_SINGLE_ENDED) != HAL_OK)
+  
   {
+  
     Error_Handler();
+
   }
 
+  
   while (1)
+  
   {
+  
     soilValue = Read_Soil_Moisture();
+
+
 
     /*
      * Convert ADC value into moisture percentage.
+    
      *
+     
      * ADC = 0    means approximately 100% wet.
+     
      * ADC = 4095 means approximately 0% wet.
+     
      */
     moisturePercentage =
+     
         100U - ((soilValue * 100U) / 4095U);
 
+
+
     /*
+    
      * Turn ON the pump when the soil becomes dry.
+     
      */
+    
     if ((soilValue >= PUMP_ON_THRESHOLD) && (pumpStatus == 0))
+    
     {
+    
       pumpStatus = 1;
 
+      
       HAL_GPIO_WritePin(
+      
           PUMP_LED_PORT,
+          
           PUMP_LED_PIN,
+          
           GPIO_PIN_SET);
 
       printf("Soil is dry: Pump switched ON\r\n");
+    
     }
 
+    
     /*
+    
      * Turn OFF the pump when sufficient moisture is reached.
+     
      */
+    
     else if ((soilValue <= PUMP_OFF_THRESHOLD) && (pumpStatus == 1))
+    
     {
+    
       pumpStatus = 0;
 
+
       HAL_GPIO_WritePin(
+
           PUMP_LED_PORT,
+          
           PUMP_LED_PIN,
+          
           GPIO_PIN_RESET);
 
+      
       printf("Soil is wet: Pump switched OFF\r\n");
+    
     }
 
+    
     printf("ADC value: %lu | Moisture: %lu%% | Pump: %s\r\n",
+    
            (unsigned long)soilValue,
+           
            (unsigned long)moisturePercentage,
+           
            pumpStatus ? "ON" : "OFF");
 
     printf("------------------------------------\r\n");
 
+ 
     HAL_Delay(1000);
   }
+  
+
 }
 
+
 /**
+
  * Read the soil-moisture sensor through ADC1.
+ 
  */
+
 static uint32_t Read_Soil_Moisture(void)
+
 {
+
   uint32_t adcValue;
 
+  
   if (HAL_ADC_Start(&hadc1) != HAL_OK)
+  
   {
+  
     Error_Handler();
   }
+  
+
+
 
   if (HAL_ADC_PollForConversion(&hadc1, 100) != HAL_OK)
   {
+  
     Error_Handler();
   }
 
